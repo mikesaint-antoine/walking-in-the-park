@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Walking in the Park: Bernoulli for Babies</title>
+<style>
+  :root {
+    --ink: #2a211c;
+    --paper: #fff8e7;
+    --round: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Nunito", "Trebuchet MS", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--round);
+    color: var(--ink);
+    background: linear-gradient(#bfe6f7 0%, #e6f6fb 55%, #a9db86 55%, #93d06c 100%);
+    background-attachment: fixed;
+  }
+
+  /* ---------- setup screen ---------- */
+  #backdrop { position: fixed; inset: 0; z-index: -1; }
+  #backdrop svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .45s; }
+  #backdrop svg.on { opacity: 1; }
+  #setup { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 14px; }
+  .card {
+    width: min(720px, 100%);
+    background: var(--paper);
+    border: 5px solid var(--ink);
+    border-radius: 28px;
+    padding: 28px 36px 28px;
+    box-shadow: 0 10px 0 rgba(42, 33, 28, .18);
+  }
+  h1 { margin: 0; font-size: clamp(30px, 6vw, 46px); line-height: 1.05; text-align: center; }
+  .sub { margin: 6px 0 4px; text-align: center; font-size: 17px; opacity: .7; }
+  h2 { margin: 30px 0 10px; font-size: 18px; }
+  .things { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .thing {
+    font: inherit; font-size: 17px; font-weight: 700; color: var(--ink);
+    background: #fff; border: 4px solid #d8cdb6; border-radius: 18px;
+    padding: 8px 6px 10px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .thing svg { width: 100%; height: 60px; }
+  .parks { grid-template-columns: repeat(3, 1fr); }
+  .parks .thing { padding: 6px 6px 8px; }
+  .parks svg { height: 58px; border-radius: 11px; }
+  .thing[aria-pressed="true"] { border-color: var(--ink); background: #fff3c9; }
+  .colors { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px; }
+  .colors h2 { margin-top: 0; }
+  .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 4px; }
+  .swatch {
+    font: inherit; font-size: 13px; font-weight: 700; color: var(--ink);
+    background: none; border: 3px solid transparent; border-radius: 14px; cursor: pointer; padding: 5px 0 3px;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+  }
+  .swatch i { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--ink); display: block; }
+  .swatch[aria-pressed="true"] { border-color: var(--ink); background: #fff3c9; }
+  .swatch:disabled { opacity: .22; cursor: not-allowed; }
+  .mix { display: flex; align-items: center; gap: 14px; }
+  .mix input { flex: 1; accent-color: var(--ink); height: 28px; }
+  .bar { height: 26px; border: 3px solid var(--ink); border-radius: 13px; overflow: hidden; display: flex; margin-top: 10px; }
+  .bar div { height: 100%; }
+  .mixlabel { margin-top: 12px; font-size: 18px; font-weight: 700; text-align: center; }
+  #start {
+    display: block; width: 100%; margin-top: 32px; padding: 12px;
+    font: inherit; font-size: 24px; font-weight: 800; color: var(--ink);
+    background: #ffd21f; border: 5px solid var(--ink); border-radius: 22px; cursor: pointer;
+    box-shadow: 0 6px 0 var(--ink);
+  }
+  #start:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
+  .hint { margin: 20px 0 0; text-align: center; font-size: 15px; opacity: .7; }
+  kbd { font: inherit; font-weight: 700; background: #fff; border: 2px solid var(--ink); border-radius: 6px; padding: 0 6px; }
+  button:focus-visible, input:focus-visible { outline: 4px solid #2f7de1; outline-offset: 3px; }
+  @media (max-width: 560px) {
+    .things { grid-template-columns: repeat(2, 1fr); }
+    .parks { grid-template-columns: repeat(3, 1fr); }
+    .parks .thing { font-size: 13px; }
+    .colors { grid-template-columns: 1fr; }
+    .card { padding: 22px 18px 24px; }
+  }
+
+  /* ---------- the book ---------- */
+  #book { position: fixed; inset: 0; background: var(--paper); display: none; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  #book.open { display: block; }
+  #book.idle { cursor: none; }
+  .page { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--paper);
+          transition: transform .5s cubic-bezier(.3, .7, .2, 1), opacity .5s; }
+  .page.enter { transform: translateX(100%); }
+  .page.leave { transform: translateX(-25%); opacity: 0; }
+  .pic { flex: 1; min-height: 0; }
+  .pic svg { width: 100%; height: 100%; display: block; }
+  .txt {
+    height: 22vh; min-height: 90px; display: flex; align-items: center; justify-content: center;
+    padding: 0 5vw; text-align: center; font-weight: 800; line-height: 1.1;
+    font-size: min(8.5vh, 6.2vw);
+    border-top: .7vh solid var(--ink);
+  }
+  .cw { -webkit-text-stroke: .13em var(--ink); paint-order: stroke fill; stroke-linejoin: round; letter-spacing: .04em; padding: 0 .06em; }
+  #controls { position: absolute; right: 14px; bottom: 12px; display: flex; gap: 8px; transition: opacity .4s; z-index: 5; }
+  #book.idle #controls { opacity: 0; }
+  #controls button {
+    font: inherit; font-size: 15px; font-weight: 700; color: var(--ink);
+    background: rgba(255, 255, 255, .85); border: 3px solid var(--ink); border-radius: 999px; padding: 6px 14px; cursor: pointer;
+  }
+  @media (hover: none) { #book.idle #controls { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { .page { transition: opacity .2s; } .page.enter { transform: none; opacity: 0; } .page.leave { transform: none; } }
+</style>
+</head>
+<body>
+
+<div id="backdrop" aria-hidden="true"></div>
+
+<main id="setup">
+  <div class="card">
+    <h1>Walking in the Park</h1>
+    <p class="sub">Bernoulli for Babies</p>
+
+    <h2>Which park?</h2>
+    <div class="things parks" id="parks"></div>
+
+    <h2>What will we see in the park?</h2>
+    <div class="things" id="things"></div>
+
+    <div class="colors" style="margin-top:30px">
+      <div><h2>First color</h2><div class="swatches" id="sw1"></div></div>
+      <div><h2>Second color</h2><div class="swatches" id="sw2"></div></div>
+    </div>
+
+    <h2>How many of each?</h2>
+    <div class="mix"><input type="range" id="pct" min="0" max="100" step="1" aria-label="Percentage of the first color"></div>
+    <div class="bar"><div id="bar1"></div><div id="bar2"></div></div>
+    <div class="mixlabel" id="mixlabel"></div>
+
+    <button id="start">Take a walk in the park</button>
+    <p class="hint"><kbd>Space</kbd> or click: next page &nbsp;·&nbsp; <kbd>G</kbd>: guess &nbsp;·&nbsp; <kbd>Esc</kbd>: back here</p>
+  </div>
+</main>
+
+<div id="book" aria-live="polite">
+  <div id="controls">
+    <button id="bGuess">Guess</button>
+    <button id="bNext">Next ▸</button>
+    <button id="bExit" aria-label="Close the book">✕</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ================= settings ================= */
+const COLORS = {
+  red: '#e63b2e', yellow: '#ffd21f', blue: '#2f7de1', green: '#37a84a', orange: '#ff8a1f',
+  purple: '#8e4ec6', pink: '#ff7eb6', brown: '#8a5a33', black: '#3d3d3d', white: '#ffffff'
+};
+const THINGS = ['dog', 'cat', 'bird', 'flower'];
+const PLURAL = { dog: 'Dogs', cat: 'Cats', bird: 'Birds', flower: 'Flowers' };
+const OUT = '#2a211c';
+
+const cfg = { park: 'forest', thing: 'dog', c1: 'red', c2: 'yellow', pct: 90 };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('bfb2') || '{}')); } catch (e) {}
+if (!THINGS.includes(cfg.thing)) cfg.thing = 'dog';
+if (!COLORS[cfg.c1]) cfg.c1 = 'red';
+if (!COLORS[cfg.c2] || cfg.c2 === cfg.c1) cfg.c2 = cfg.c1 === 'yellow' ? 'red' : 'yellow';
+cfg.pct = Math.min(100, Math.max(0, Number(cfg.pct) || 0));
+
+/* ================= small helpers ================= */
+let R = Math.random;                                     // swapped for a fixed sequence when drawing the setup icons
+const rnd = (a, b) => a + R() * (b - a);
+const pick = a => a[Math.floor(R() * a.length)];
+const chance = p => R() < p;
+function fixed(seed, draw) {                              // run draw() with the same "random" choices every time
+  R = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  try { return draw(); } finally { R = Math.random; }
+}
+const $ = id => document.getElementById(id);
+
+function shade(hex, f) {            // f < 1 darker, f > 1 lighter
+  const n = parseInt(hex.slice(1), 16);
+  let c = [n >> 16, (n >> 8) & 255, n & 255];
+  c = c.map(v => f <= 1 ? v * f : v + (255 - v) * (f - 1));
+  return '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+}
+// The draw that decides each observation. Uses the browser's cryptographic random source.
+function drawColor() {
+  const u = crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+  return u < cfg.pct / 100 ? cfg.c1 : cfg.c2;
+}
+
+/* ================= drawing: the things ================= */
+/* Each thing is drawn facing right with its feet at (0,0). */
+const S = `stroke="${OUT}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"`;
+const limb = (d, w, col) =>
+  `<path d="${d}" fill="none" stroke="${OUT}" stroke-width="${w + 13}" stroke-linecap="round" stroke-linejoin="round"/>` +
+  `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const eye = (x, y, r = 13) =>
+  `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="${OUT}" stroke-width="4"/>` +
+  `<circle cx="${x + r * 0.25}" cy="${y}" r="${r * 0.55}" fill="${OUT}"/>`;
+
+function dogHead(hx, hy, col, dark, ears) {
+  let s = '';
+  if (ears === 'pointy') s += `<path d="M${hx - 50},${hy - 30} L${hx - 40},${hy - 108} L${hx + 8},${hy - 58}Z" fill="${dark}" ${S}/>`;
+  s += `<circle cx="${hx}" cy="${hy}" r="64" fill="${col}" ${S}/>`;
+  s += `<ellipse cx="${hx + 52}" cy="${hy + 18}" rx="44" ry="31" fill="${col}" ${S}/>`;
+  s += `<circle cx="${hx + 10}" cy="${hy + 8}" r="40" fill="${col}"/>`;
+  s += `<ellipse cx="${hx + 90}" cy="${hy + 4}" rx="13" ry="10" fill="${OUT}"/>`;
+  s += `<path d="M${hx + 60},${hy + 34} q14,10 28,-2" fill="none" stroke="${OUT}" stroke-width="5" stroke-linecap="round"/>`;
+  s += eye(hx + 18, hy - 18);
+  if (ears === 'floppy') s += `<ellipse cx="${hx - 30}" cy="${hy + 6}" rx="24" ry="50" transform="rotate(15 ${hx - 30} ${hy + 6})" fill="${dark}" ${S}/>`;
+  return s;
+}
+function dog(col) {
+  const dark = shade(col, 0.72), ears = pick(['floppy', 'pointy']), len = rnd(0.85, 1.25);
+  let s = '';
+  if (chance(0.35)) {                                   // sitting
+    s += limb(`M-90,-22 q-62,0 -78,-48`, 20, col);
+    s += `<ellipse cx="0" cy="-125" rx="88" ry="120" fill="${col}" ${S}/>`;
+    if (chance(0.5)) s += `<ellipse cx="-20" cy="-170" rx="34" ry="40" fill="${dark}"/>`;
+    s += `<ellipse cx="-35" cy="-48" rx="72" ry="50" fill="${col}" ${S}/>`;
+    s += `<ellipse cx="15" cy="-14" rx="38" ry="15" fill="${col}" ${S}/>`;
+    s += limb(`M55,-120 L60,-16`, 28, col);
+    s += dogHead(40, -265, col, dark, ears);
+  } else {                                              // standing
+    const x0 = -130 * len, x1 = 100;
+    s += limb(pick([
+      `M${x0 + 15},-175 q-45,-30 -40,-90`,
+      `M${x0 + 15},-170 q-70,-10 -50,-70 q15,-30 35,-10`,
+      `M${x0 + 15},-165 q-35,-5 -45,-25`]), 20, col);
+    s += limb(`M${x0 + 58},-105 L${x0 + 54},-14`, 30, dark) + limb(`M${x1 - 12},-105 L${x1 - 8},-14`, 30, dark);
+    s += `<rect x="${x0}" y="-200" width="${x1 - x0 + 20}" height="112" rx="54" fill="${col}" ${S}/>`;
+    if (chance(0.5)) s += `<ellipse cx="${x0 + 95}" cy="-160" rx="40" ry="27" fill="${dark}"/>`;
+    s += limb(`M${x0 + 26},-98 L${x0 + 22},-14`, 30, col) + limb(`M${x1 - 46},-98 L${x1 - 42},-14`, 30, col);
+    s += dogHead(x1 + 30, -225, col, dark, ears);
+  }
+  return s;
+}
+
+function catHead(hx, hy, col) {
+  let s = `<path d="M${hx - 58},${hy - 22} L${hx - 52},${hy - 98} L${hx - 6},${hy - 52}Z" fill="${col}" ${S}/>` +
+          `<path d="M${hx + 58},${hy - 22} L${hx + 52},${hy - 98} L${hx + 6},${hy - 52}Z" fill="${col}" ${S}/>`;
+  s += `<ellipse cx="${hx}" cy="${hy}" rx="68" ry="58" fill="${col}" ${S}/>`;
+  s += eye(hx - 25, hy - 8, 12) + eye(hx + 25, hy - 8, 12);
+  s += `<path d="M${hx - 9},${hy + 12} h18 l-9,10z" fill="#ff9aa8" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`;
+  s += `<path d="M${hx},${hy + 22} q-10,12 -20,4 M${hx},${hy + 22} q10,12 20,4 M${hx - 36},${hy + 16} l-46,-8 M${hx - 36},${hy + 25} l-46,6 M${hx + 36},${hy + 16} l46,-8 M${hx + 36},${hy + 25} l46,6" fill="none" stroke="${OUT}" stroke-width="4" stroke-linecap="round"/>`;
+  return s;
+}
+function cat(col) {
+  const dark = shade(col, 0.72), stripes = chance(0.5);
+  let s = '';
+  if (chance(0.4)) {                                    // sitting
+    s += limb(pick([`M-65,-25 q-75,-10 -62,-85`, `M-65,-20 q-60,10 -95,-15`]), 18, col);
+    s += `<ellipse cx="0" cy="-115" rx="76" ry="110" fill="${col}" ${S}/>`;
+    if (stripes) s += `<path d="M-66,-150 h30 M-72,-115 h32 M-68,-80 h30" stroke="${dark}" stroke-width="11" stroke-linecap="round"/>`;
+    s += `<ellipse cx="-30" cy="-42" rx="64" ry="45" fill="${col}" ${S}/>`;
+    s += limb(`M28,-105 L30,-15`, 22, col) + limb(`M62,-105 L64,-15`, 22, col);
+    s += catHead(25, -250, col);
+  } else {                                              // standing
+    const x0 = -125, x1 = 95;
+    s += limb(pick([
+      `M${x0 + 12},-160 q-70,-20 -55,-95 q8,-35 -20,-55`,
+      `M${x0 + 12},-160 q-60,-10 -80,-80`,
+      `M${x0 + 12},-155 q-80,10 -95,-40`]), 18, col);
+    s += limb(`M${x0 + 55},-100 L${x0 + 52},-12`, 22, dark) + limb(`M${x1 - 10},-100 L${x1 - 7},-12`, 22, dark);
+    s += `<rect x="${x0}" y="-188" width="${x1 - x0 + 20}" height="100" rx="48" fill="${col}" ${S}/>`;
+    if (stripes) s += `<path d="M-70,-186 v30 M-30,-188 v32 M10,-186 v30" stroke="${dark}" stroke-width="11" stroke-linecap="round"/>`;
+    s += limb(`M${x0 + 24},-95 L${x0 + 21},-12`, 22, col) + limb(`M${x1 - 42},-95 L${x1 - 39},-12`, 22, col);
+    s += catHead(x1 + 22, -215, col);
+  }
+  return s;
+}
+
+function bird(col, mode) {                              // mode: ground | perch | fly
+  const dark = shade(col, 0.72);
+  let s = '';
+  if (mode !== 'fly') s += `<path d="M-18,-30 V-3 M-36,-3 h34 M24,-30 V-3 M6,-3 h34" fill="none" stroke="#e07a1a" stroke-width="9" stroke-linecap="round"/>`;
+  s += `<path d="M-70,-100 L-168,-142 L-152,-68 Z" fill="${dark}" ${S}/>`;
+  if (chance(0.45)) s += `<path d="M68,-205 q-6,-36 -30,-42 M84,-208 q6,-34 -8,-52" fill="none" stroke="${OUT}" stroke-width="8" stroke-linecap="round"/>`;
+  s += `<ellipse cx="0" cy="-95" rx="98" ry="76" fill="${col}" ${S}/>`;
+  s += `<circle cx="78" cy="-160" r="50" fill="${col}" ${S}/>`;
+  s += `<circle cx="50" cy="-128" r="30" fill="${col}"/>`;
+  s += `<path d="M122,-176 L174,-160 L122,-146 Z" fill="#ff9d2e" ${S}/>`;
+  s += eye(92, -170, 12);
+  s += mode === 'fly'
+    ? `<path d="M-45,-135 L-80,-275 Q15,-255 50,-135 Z" fill="${dark}" ${S}/>`
+    : `<path d="M-58,-108 q52,-46 108,0 q-42,62 -108,0Z" fill="${dark}" ${S}/>`;
+  return s;
+}
+
+function flower(col) {
+  const kind = pick(['daisy', 'five', 'tulip', 'pointy']);
+  const h = rnd(250, 330), lean = rnd(-35, 35), cx = lean, cy = -h;   // stem height and lean; (cx,cy) is the flower head
+  const mid = [COLORS.yellow, COLORS.orange].includes(col) ? '#7a4a22' : '#ffd21f';
+  const leaf = (x, y, d) => `<path d="M${x},${y} q${d * 55},-55 ${d * 110},-28 q${d * -40},50 ${d * -110},28Z" fill="#4fae5a" ${S}/>`;
+  let s = leaf(-0.16 * lean, -0.3 * h, 1);
+  if (chance(0.7)) s += leaf(0, -0.55 * h, -1);
+  s += limb(`M0,0 Q${-lean * 0.6},${-h * 0.5} ${cx},${cy}`, 16, '#3f9a48');
+  const ring = (n, petal) => { let r = ''; for (let i = 0; i < n; i++) r += `<g transform="rotate(${i * 360 / n} ${cx} ${cy})">${petal}</g>`; return r; };
+  if (kind === 'daisy') {
+    s += ring(pick([7, 8, 9]), `<ellipse cx="${cx}" cy="${cy - 64}" rx="26" ry="56" fill="${col}" ${S}/>`) + `<circle cx="${cx}" cy="${cy}" r="40" fill="${mid}" ${S}/>`;
+  } else if (kind === 'five') {
+    s += ring(5, `<circle cx="${cx}" cy="${cy - 60}" r="52" fill="${col}" ${S}/>`) + `<circle cx="${cx}" cy="${cy}" r="34" fill="${mid}" ${S}/>`;
+  } else if (kind === 'pointy') {
+    s += ring(10, `<path d="M${cx},${cy - 18} q-32,-52 0,-110 q32,58 0,110Z" fill="${col}" ${S}/>`) + `<circle cx="${cx}" cy="${cy}" r="38" fill="${mid}" ${S}/>`;
+  } else {
+    s += `<path d="M${cx - 72},${cy - 20} Q${cx - 84},${cy - 135} ${cx - 48},${cy - 158} L${cx - 24},${cy - 108} L${cx},${cy - 168} L${cx + 24},${cy - 108} L${cx + 48},${cy - 158} Q${cx + 84},${cy - 135} ${cx + 72},${cy - 20} Q${cx},${cy + 55} ${cx - 72},${cy - 20}Z" fill="${col}" ${S}/>`;
+    s += `<path d="M${cx - 24},${cy - 100} Q${cx - 30},${cy - 40} ${cx - 8},${cy + 2} M${cx + 24},${cy - 100} Q${cx + 30},${cy - 40} ${cx + 8},${cy + 2}" fill="none" stroke="${shade(col, 0.75)}" stroke-width="8" stroke-linecap="round"/>`;
+  }
+  return s;
+}
+const DRAW = { dog, cat, flower, bird: col => bird(col, 'ground') };
+
+/* ================= drawing: the parks ================= */
+const PARKS = {
+  forest: { name: 'Forest Park', sun: '#ffe27a', sunChance: 0.4, clouds: 2, path: '#cdb98c', pathTop: 612, treeY: [600, 640],
+    skies: [['#bfe3d0', '#eaf6e6'], ['#cfe6b8', '#f3f7da'], ['#a8d5e2', '#e3f3ee'], ['#f3deb0', '#faf3d8']],
+    grounds: [['#9cc98a', '#7fb86c', '#6aa85a'], ['#93c283', '#76b066', '#62a054'], ['#a3c88a', '#84b56a', '#6fa558']],
+    features: ['log', 'stump', 'mushrooms', 'rocks', 'stream', 'bushes', 'none'] },
+  meadow: { name: 'Meadow Park', sun: '#ffd84d', sunChance: 0.7, clouds: 4, path: '#efdcae', pathTop: 598, treeY: [600, 640],
+    skies: [['#8fd3f4', '#dff3fb'], ['#ffd9a8', '#fff3dc'], ['#a9c9f5', '#edf4ff'], ['#f9c9c2', '#fdf0e2'], ['#9fe0e0', '#eafaf6']],
+    grounds: [['#c4e6a6', '#a6d884', '#8ccc68'], ['#d2ebb6', '#b2e08e', '#97d270'], ['#b9dfae', '#99d190', '#80c676'], ['#cfe3a0', '#b3d67c', '#9cc95f']],
+    features: ['pond', 'path', 'fence', 'bench', 'bushes', 'none'] },
+  winter: { name: 'Winter Park', sun: '#fff3b8', sunChance: 0.5, clouds: 2, path: '#d5e2f0', pathTop: 598, treeY: [600, 640],
+    skies: [['#8fb0d6', '#cfe0f1'], ['#a9a5d6', '#e1def3'], ['#7fb9d3', '#d3ebf3'], ['#dfaec2', '#f6e2e7']],
+    grounds: [['#e2edf9', '#eff5fc', '#ffffff'], ['#dce8f6', '#ecf3fb', '#fbfdff'], ['#e6ecf8', '#f2f5fd', '#ffffff']],
+    features: ['snowman', 'icepond', 'fence', 'bench', 'bushes', 'none'] }
+};
+const TEAL = '#2bb3a3';                                   // prop color that is not one of the ten pickable colors
+let last = { feature: null, sky: null }, uid = 0;
+
+function hill(baseY, amp, color) {
+  const y = () => (baseY + rnd(-amp, amp)).toFixed(0);
+  return `<path d="M0,${y()} Q200,${y()} 400,${y()} T800,${y()} T1200,${y()} T1600,${y()} V900 H0Z" fill="${color}"/>`;
+}
+function treeRow(baseY, step, hMin, hMax, colors) {       // a line of forest trees along the horizon
+  let s = '';
+  for (let x = -60 + rnd(0, step); x < 1680; x += step * rnd(0.75, 1.25)) {
+    const h = rnd(hMin, hMax), c = pick(colors), w = h * rnd(0.3, 0.42);
+    s += chance(0.55)
+      ? `<path d="M${x - w},${baseY} L${x},${baseY - h} L${x + w},${baseY}Z" fill="${c}"/>`
+      : `<rect x="${x - 9}" y="${baseY - h * 0.5}" width="18" height="${h * 0.5}" fill="#7a5a40"/><ellipse cx="${x}" cy="${baseY - h * 0.62}" rx="${w * 0.95}" ry="${h * 0.4}" fill="${c}"/>`;
+  }
+  return s;
+}
+function backdrop(pk, P, g) {
+  if (pk !== 'forest') return hill(510, 38, g[0]) + hill(555, 28, g[1]) + hill(605, 14, g[2]);
+  return hill(520, 25, g[0]) + treeRow(592, 95, 190, 290, ['#5b9c6c', '#66a676', '#529463']) + hill(585, 10, g[1]) +
+         treeRow(630, 150, 260, 390, ['#357a4c', '#2f7046', '#3f8656']) + hill(618, 12, g[2]);
+}
+function farTree(pk) {                                    // small background tree, base at (0,0)
+  if (pk === 'winter') {
+    const c = pick(['#3f8a66', '#4a9470', '#357d5c']);
+    return `<rect x="-14" y="-70" width="28" height="70" rx="6" fill="#8a6a4c"/>` +
+           `<path d="M-120,-60 L0,-220 L120,-60Z" fill="${c}"/><path d="M-92,-170 L0,-310 L92,-170Z" fill="${c}"/>` +
+           `<path d="M-38,-252 L0,-310 L38,-252 Q20,-240 0,-254 Q-20,-240 -38,-252Z" fill="#fff"/><path d="M-52,-150 L-22,-190 L22,-190 L52,-150 Q26,-136 0,-152 Q-26,-136 -52,-150Z" fill="#fff"/>`;
+  }
+  return `<rect x="-16" y="-150" width="32" height="150" rx="8" fill="#9a7250"/><circle cx="0" cy="-215" r="105" fill="${pick(['#6fb86a', '#5aa860', '#7cc070'])}"/>`;
+}
+function feature(kind, fx, pk, P) {
+  const snow = pk === 'winter';
+  if (kind === 'pond' || kind === 'icepond') {
+    const y = rnd(690, 740), ice = kind === 'icepond';
+    return `<ellipse cx="${fx}" cy="${y}" rx="230" ry="55" fill="${ice ? '#cdeaf8' : '#8ed0f2'}" stroke="${ice ? '#a5d0e8' : '#6bb8e0'}" stroke-width="7"/>` +
+           `<path d="M${fx - 120},${y - 10} h70 M${fx + 20},${y + 14} h90" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".85"/>`;
+  }
+  if (kind === 'path') {
+    const qx = rnd(600, 1000), t = P.pathTop;
+    return `<path d="M${fx - 170},900 Q${fx - 20},${t + 122} ${qx - 22},${t} L${qx + 22},${t} Q${fx + 90},${t + 122} ${fx + 170},900Z" fill="${P.path}"/>`;
+  }
+  if (kind === 'fence') {
+    const post = snow ? '#b98a55' : '#fff', edge = snow ? '#8f6a40' : '#cdbb95', rail = snow ? '#a67c4c' : '#d9c9a6';
+    let s = `<path d="M${fx - 330},615 H${fx + 330} M${fx - 330},645 H${fx + 330}" stroke="${rail}" stroke-width="12" stroke-linecap="round"/>`;
+    for (let x = fx - 315; x <= fx + 315; x += 70) {
+      s += `<rect x="${x - 12}" y="580" width="24" height="88" rx="10" fill="${post}" stroke="${edge}" stroke-width="5"/>`;
+      if (snow) s += `<ellipse cx="${x}" cy="580" rx="17" ry="9" fill="#fff"/>`;
+    }
+    return s;
+  }
+  if (kind === 'bench') {
+    const y = rnd(690, 730);
+    return `<path d="M${fx - 95},${y} v45 M${fx + 95},${y} v45 M${fx - 95},${y - 60} v60 M${fx + 95},${y - 60} v60" stroke="${OUT}" stroke-width="12" stroke-linecap="round"/>` +
+           `<rect x="${fx - 125}" y="${y - 70}" width="250" height="36" rx="10" fill="#c98a4b" ${S}/>` +
+           `<rect x="${fx - 135}" y="${y - 14}" width="270" height="28" rx="10" fill="#c98a4b" ${S}/>` +
+           (snow ? `<rect x="${fx - 118}" y="${y - 86}" width="236" height="22" rx="11" fill="#fff" stroke="#cddbea" stroke-width="4"/>` : '');
+  }
+  if (kind === 'bushes') {
+    let s = '';
+    for (let i = 0; i < 3; i++) {
+      const x = fx + (i - 1) * rnd(170, 230), y = rnd(650, 720), r = rnd(50, 75);
+      const c = pick(snow ? ['#4f9a78', '#458c6c', '#5aa583'] : pk === 'forest' ? ['#3f8a55', '#357d4b', '#4a9560'] : ['#5fae5a', '#6dba62', '#57a45c']);
+      s += `<circle cx="${x - r * 0.7}" cy="${y}" r="${r * 0.75}" fill="${c}"/><circle cx="${x + r * 0.7}" cy="${y}" r="${r * 0.75}" fill="${c}"/><circle cx="${x}" cy="${y - r * 0.45}" r="${r}" fill="${c}"/>`;
+      if (snow) s += `<ellipse cx="${x}" cy="${y - r * 1.2}" rx="${r * 0.8}" ry="${r * 0.36}" fill="#fff"/>`;
+    }
+    return s;
+  }
+  if (kind === 'snowman') {
+    const y = rnd(720, 760);
+    return `<path d="M${fx - 40},${y - 165} l-70,-40 M${fx + 40},${y - 165} l70,-40" stroke="#7a5536" stroke-width="9" stroke-linecap="round"/>` +
+           `<circle cx="${fx}" cy="${y - 70}" r="72" fill="#fff" ${S}/><circle cx="${fx}" cy="${y - 170}" r="52" fill="#fff" ${S}/><circle cx="${fx}" cy="${y - 245}" r="38" fill="#fff" ${S}/>` +
+           `<rect x="${fx - 44}" y="${y - 218}" width="88" height="20" rx="10" fill="${TEAL}" ${S}/>` +
+           `<circle cx="${fx - 13}" cy="${y - 254}" r="5" fill="${OUT}"/><circle cx="${fx + 13}" cy="${y - 254}" r="5" fill="${OUT}"/>` +
+           `<path d="M${fx},${y - 244} l34,7 l-34,6Z" fill="#ff9d2e" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>` +
+           `<circle cx="${fx}" cy="${y - 180}" r="5" fill="${OUT}"/><circle cx="${fx}" cy="${y - 155}" r="5" fill="${OUT}"/>`;
+  }
+  if (kind === 'log') {
+    const y = rnd(730, 770);
+    return `<rect x="${fx - 140}" y="${y - 64}" width="260" height="64" rx="30" fill="#9a6b43" ${S}/>` +
+           `<path d="M${fx - 90},${y - 40} h60 M${fx - 40},${y - 22} h70" stroke="#7c5231" stroke-width="6" stroke-linecap="round"/>` +
+           `<ellipse cx="${fx + 112}" cy="${y - 32}" rx="24" ry="32" fill="#e0c092" ${S}/><ellipse cx="${fx + 112}" cy="${y - 32}" rx="9" ry="13" fill="none" stroke="#b98f5a" stroke-width="4"/>`;
+  }
+  if (kind === 'stump') {
+    const y = rnd(730, 770);
+    return `<path d="M${fx - 70},${y} Q${fx - 52},${y - 50} ${fx - 55},${y - 100} H${fx + 55} Q${fx + 52},${y - 50} ${fx + 70},${y} Z" fill="#9a6b43" ${S}/>` +
+           `<ellipse cx="${fx}" cy="${y - 100}" rx="55" ry="20" fill="#e0c092" ${S}/><ellipse cx="${fx}" cy="${y - 100}" rx="24" ry="8" fill="none" stroke="#b98f5a" stroke-width="4"/>`;
+  }
+  if (kind === 'mushrooms') {
+    let s = '';
+    for (let i = 0; i < 3; i++) {
+      const x = fx + (i - 1) * rnd(90, 130), y = rnd(720, 780), k = rnd(0.7, 1.15);
+      s += `<g transform="translate(${x},${y}) scale(${k})"><rect x="-13" y="-55" width="26" height="55" rx="11" fill="#fff" ${S}/>` +
+           `<path d="M-52,-50 Q-48,-112 0,-112 Q48,-112 52,-50 Z" fill="#f0d5a8" ${S}/><circle cx="-18" cy="-78" r="8" fill="#fff"/><circle cx="16" cy="-88" r="6" fill="#fff"/></g>`;
+    }
+    return s;
+  }
+  if (kind === 'stream') {
+    const qx = rnd(600, 1000), t = P.pathTop;
+    return `<path d="M${fx - 110},900 Q${fx + 60},${t + 150} ${qx - 12},${t} L${qx + 12},${t} Q${fx + 150},${t + 150} ${fx + 110},900Z" fill="#86c9ea" stroke="#6bb5dc" stroke-width="6"/>`;
+  }
+  if (kind === 'rocks') {
+    const y = rnd(700, 750);
+    return `<path d="M${fx - 150},${y} q10,-90 90,-95 q80,0 90,95Z" fill="#b9b4ad" ${S}/><path d="M${fx - 10},${y + 10} q10,-60 70,-62 q60,0 70,62Z" fill="#a39e97" ${S}/>`;
+  }
+  return '';
+}
+function scatter(pk, sx) {                                // small things dotted over the ground
+  let s = '';
+  for (let i = 0, n = Math.floor(rnd(5, 12)); i < n; i++) {
+    const x = rnd(40, 1560), y = rnd(650, 885);
+    if (Math.abs(x - sx) < 240) continue;
+    if (pk === 'forest') s += `<path d="M${x},${y} l-10,-24 M${x},${y} v-30 M${x},${y} l10,-24" fill="none" stroke="#3f8a4f" stroke-width="5" stroke-linecap="round"/>`;
+    else if (pk === 'winter') s += `<path d="M${x},${y} q22,-12 44,0" fill="none" stroke="#cbd9e9" stroke-width="6" stroke-linecap="round"/>`;
+    else s += `<path d="M${x},${y} v-26" stroke="#4f9a4a" stroke-width="5" stroke-linecap="round"/><circle cx="${x}" cy="${y - 30}" r="13" fill="#fff" stroke="#e3d9c3" stroke-width="3"/><circle cx="${x}" cy="${y - 30}" r="5" fill="#f6c445"/>`;
+  }
+  return s;
+}
+function scene(kind, thing, colName, pk = cfg.park, box = '0 0 1600 900') {
+  const P = PARKS[pk];
+  const sky = pick(P.skies.filter(k => k !== last.sky)), g = pick(P.grounds), id = 'sky' + (++uid);
+  last.sky = sky;
+  let s = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0.2" stop-color="${sky[0]}"/><stop offset="0.65" stop-color="${sky[1]}"/></linearGradient></defs>`;
+  s += `<rect width="1600" height="900" fill="url(#${id})"/>`;
+  if (chance(P.sunChance)) s += `<circle cx="${rnd(160, 1440)}" cy="${rnd(290, 370)}" r="62" fill="${P.sun}"/>`;
+  for (let i = 0, n = Math.floor(rnd(0, P.clouds + 0.99)); i < n; i++) {
+    const x = rnd(80, 1520), y = rnd(260, 430), k = rnd(0.7, 1.3);
+    s += `<g fill="#fff" opacity=".92" transform="translate(${x},${y}) scale(${k})"><ellipse cx="-50" cy="8" rx="50" ry="26"/><ellipse cx="45" cy="8" rx="58" ry="28"/><ellipse cx="0" cy="-14" rx="52" ry="36"/></g>`;
+  }
+  const sx = kind === 'obs' ? rnd(480, 1120) : 800;       // where the thing stands
+  const fx = sx < 800 ? rnd(1080, 1350) : rnd(250, 520);  // the park feature goes on the other side
+  s += backdrop(pk, P, g, sx, fx);
+
+  const f = kind === 'intro' ? 'path' : pick(P.features.filter(k => k !== last.feature));
+  last.feature = f;
+
+  if (pk !== 'forest' && chance(0.8)) {                  // trees in the distance
+    for (let i = 0, n = chance(0.5) ? 1 : 2; i < n; i++) {
+      let x = rnd(120, 1480); if (Math.abs(x - sx) < 260) x = sx + (x < sx ? -300 : 300);
+      s += `<g transform="translate(${x},${rnd(P.treeY[0], P.treeY[1])}) scale(${rnd(0.5, 0.75)})">${farTree(pk)}</g>`;
+    }
+  }
+  if (pk === 'winter') for (let i = 0; i < 45; i++) s += `<circle cx="${rnd(0, 1600)}" cy="${rnd(200, 720)}" r="${rnd(3, 7)}" fill="#fff" opacity=".9"/>`;
+  s += feature(f, f === 'path' && kind === 'intro' ? 800 : fx, pk, P);
+  if (chance(0.75)) s += scatter(thing === 'flower' && pk === 'meadow' ? 'forest' : pk, sx);   // no little white flowers when flowers are the thing
+
+  if (kind === 'guess') {
+    s += `<g fill="#fff" stroke="${OUT}" stroke-width="7"><circle cx="640" cy="790" r="16"/><circle cx="690" cy="735" r="26"/><ellipse cx="800" cy="520" rx="210" ry="170"/></g>`;
+    s += `<text x="800" y="615" text-anchor="middle" font-size="270" font-weight="800" font-family="ui-rounded, 'Arial Rounded MT Bold', sans-serif" fill="#ff8a1f" stroke="${OUT}" stroke-width="8" paint-order="stroke fill">?</text>`;
+  }
+  if (kind === 'obs') {
+    const col = COLORS[colName], flip = chance(0.5) ? -1 : 1;
+    if (thing === 'bird') {
+      const mode = pick(['ground', 'perch', 'fly', 'fly']), k = rnd(1.1, 1.45);
+      if (mode === 'perch') {
+        const by = rnd(500, 570), from = sx < 800 ? -20 : 1620, to = sx < 800 ? sx + 190 : sx - 190;
+        s += limb(`M${from},${by + 40} Q${(from + to) / 2},${by - 5} ${to},${by}`, 34, '#8b5e3c');
+        s += `<ellipse cx="${to}" cy="${by - 22}" rx="34" ry="17" fill="#6dba62" ${S} transform="rotate(${sx < 800 ? -30 : 30} ${to} ${by - 22})"/>`;
+        s += `<g transform="translate(${sx},${by - 22}) scale(${flip * k},${k})">${bird(col, 'perch')}</g>`;
+      } else if (mode === 'fly') {
+        s += `<g transform="translate(${sx},${rnd(520, 640)}) rotate(${-10 * flip}) scale(${flip * k},${k})">${bird(col, 'fly')}</g>`;
+      } else {
+        const sy = rnd(800, 850);
+        s += `<ellipse cx="${sx}" cy="${sy + 4}" rx="${120 * k}" ry="20" fill="#000" opacity=".14"/>`;
+        s += `<g transform="translate(${sx},${sy}) scale(${flip * k},${k})">${bird(col, 'ground')}</g>`;
+      }
+    } else {
+      const k = thing === 'flower' ? rnd(0.95, 1.2) : rnd(1.1, 1.5), sy = rnd(805, 850);
+      s += `<ellipse cx="${sx}" cy="${sy + 4}" rx="${(thing === 'flower' ? 95 : 170) * k}" ry="22" fill="#000" opacity=".14"/>`;
+      s += `<g transform="translate(${sx},${sy}) scale(${flip * k},${k})">${DRAW[thing](col)}</g>`;
+    }
+  }
+  return `<svg viewBox="${box}" preserveAspectRatio="xMidYMax slice" role="img" aria-hidden="true">${s}</svg>`;
+}
+
+/* ================= the book ================= */
+const book = $('book');
+let open = false, wentFull = false, onGuess = false, idleTimer = 0;
+
+function words(kind, colName) {
+  const t = cfg.thing;
+  if (kind === 'intro') return `Let's take a walk in the park!`;
+  if (kind === 'guess') return `What color will the next ${t} be?`;
+  const a = /^[aeiou]/.test(colName) ? 'an' : 'a';
+  return `There's ${a}&nbsp;<span class="cw" style="color:${COLORS[colName]}">${colName}</span>&nbsp;${t}!`;
+}
+function show(kind) {
+  const colName = kind === 'obs' ? drawColor() : null;
+  onGuess = kind === 'guess';
+  const page = document.createElement('div');
+  page.className = 'page enter';
+  page.innerHTML = `<div class="pic">${scene(kind, cfg.thing, colName)}</div><div class="txt"><span>${words(kind, colName)}</span></div>`;
+  const old = [...book.querySelectorAll('.page')];
+  book.insertBefore(page, $('controls'));
+  if (!old.length) page.classList.remove('enter');
+  else {
+    page.getBoundingClientRect();                         // start the slide from off-screen
+    page.classList.remove('enter');
+    old.forEach(p => { p.classList.add('leave'); setTimeout(() => p.remove(), 550); });
+  }
+}
+const next = () => { if (open) show('obs'); };
+const guess = () => { if (open && !onGuess) show('guess'); };
+
+function wake() {
+  book.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => book.classList.add('idle'), 2200);
+}
+async function openBook(fullscreen) {
+  open = true; wentFull = false;
+  book.querySelectorAll('.page').forEach(p => p.remove());
+  book.classList.add('open');
+  show('intro'); wake();
+  if (fullscreen) {
+    const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (f) { try { await f.call(el, { navigationUI: 'hide' }); wentFull = true; } catch (e) {} }
+  }
+}
+function closeBook() {
+  if (!open) return;
+  open = false;
+  book.classList.remove('open');
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  }
+  $('start').focus();
+}
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
+  if (open && wentFull && !document.fullscreenElement && !document.webkitFullscreenElement) closeBook();
+}));
+document.addEventListener('keydown', e => {
+  if (!open) return;
+  if ([' ', 'ArrowRight', 'Enter', 'PageDown'].includes(e.key)) { e.preventDefault(); next(); }
+  else if (e.key === 'g' || e.key === 'G') guess();
+  else if (e.key === 'Escape') closeBook();
+});
+book.addEventListener('mousemove', wake);
+book.addEventListener('click', () => { wake(); next(); });
+$('controls').addEventListener('click', e => e.stopPropagation());
+$('bNext').addEventListener('click', next);
+$('bGuess').addEventListener('click', guess);
+$('bExit').addEventListener('click', closeBook);
+
+/* ================= setup screen ================= */
+const ICON_BOX = { dog: '-200 -330 470 350', cat: '-230 -330 470 350', bird: '-190 -260 390 280', flower: '-190 -480 380 500' };
+const ICON_SEED = { dog: 1, cat: 2, bird: 3, flower: 4 };
+function save() { try { localStorage.setItem('bfb2', JSON.stringify(cfg)); } catch (e) {} }
+if (!PARKS[cfg.park]) cfg.park = 'forest';
+$('parks').innerHTML = Object.keys(PARKS).map(k =>
+  `<button class="thing" data-park="${k}">${fixed(7, () => scene('intro', 'dog', null, k, '300 360 1000 330'))}${PARKS[k].name}</button>`).join('');
+$('backdrop').innerHTML = Object.keys(PARKS).map((k, i) => fixed(21 + i, () => scene('backdrop', 'dog', null, k))).join('');
+function renderSetup() {
+  [...$('backdrop').children].forEach((el, i) => el.classList.toggle('on', Object.keys(PARKS)[i] === cfg.park));
+  $('parks').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.park === cfg.park));
+  $('things').innerHTML = THINGS.map(t =>
+    `<button class="thing" data-thing="${t}" aria-pressed="${cfg.thing === t}"><svg viewBox="${ICON_BOX[t]}" aria-hidden="true">${fixed(ICON_SEED[t], () => DRAW[t](t === cfg.thing ? COLORS[cfg.c1] : '#d6cfc1'))}</svg>${PLURAL[t]}</button>`).join('');
+  const sw = (which, other) => Object.keys(COLORS).map(c =>
+    `<button class="swatch" data-${which}="${c}" aria-pressed="${cfg[which] === c}" ${cfg[other] === c ? 'disabled' : ''}><i style="background:${COLORS[c]}"></i>${c}</button>`).join('');
+  $('sw1').innerHTML = sw('c1', 'c2');
+  $('sw2').innerHTML = sw('c2', 'c1');
+  renderMix();
+}
+function renderMix() {
+  $('pct').value = cfg.pct;
+  $('bar1').style.cssText = `width:${cfg.pct}%;background:${COLORS[cfg.c1]}`;
+  $('bar2').style.cssText = `width:${100 - cfg.pct}%;background:${COLORS[cfg.c2]}`;
+  $('mixlabel').textContent = `${cfg.pct}% ${cfg.c1}  ·  ${100 - cfg.pct}% ${cfg.c2}`;
+}
+$('setup').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.park) cfg.park = b.dataset.park;
+  else if (b.dataset.thing) cfg.thing = b.dataset.thing;
+  else if (b.dataset.c1) cfg.c1 = b.dataset.c1;
+  else if (b.dataset.c2) cfg.c2 = b.dataset.c2;
+  else return;
+  save(); renderSetup();
+});
+$('pct').addEventListener('input', e => { cfg.pct = Number(e.target.value); save(); renderMix(); });
+$('start').addEventListener('click', () => openBook(true));
+renderSetup();
+
+/* Preview without full screen, for testing: #demo:bird:blue:orange:50:3  (add :guess for the guess page) */
+if (location.hash.startsWith('#demo')) {
+  const [, t, c1, c2, p, n, g] = location.hash.split(':');
+  if (THINGS.includes(t)) cfg.thing = t;
+  if (COLORS[c1]) cfg.c1 = c1;
+  if (COLORS[c2]) cfg.c2 = c2;
+  if (p !== undefined) cfg.pct = Number(p);
+  const pm = location.hash.match(/park=(\w+)/); if (pm && PARKS[pm[1]]) cfg.park = pm[1];
+  openBook(false);
+  for (let i = 0; i < Number(n || 0); i++) next();
+  if (g === 'guess') guess();
+}
+</script>
+</body>
+</html>
